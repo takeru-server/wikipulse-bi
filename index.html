@@ -1,0 +1,1303 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WikiPulse BI - Wikipedia リアルタイム編集分析ダッシュボード</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans JP"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          animation: {
+            'slide-in': 'slideIn 0.25s ease-out forwards',
+          },
+          keyframes: {
+            slideIn: {
+              '0%': { opacity: '0', transform: 'translateY(-6px)' },
+              '100%': { opacity: '1', transform: 'translateY(0)' },
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #030712;
+      background-image:
+        radial-gradient(at 0% 0%, rgba(6, 182, 212, 0.13) 0px, transparent 45%),
+        radial-gradient(at 100% 0%, rgba(139, 92, 246, 0.13) 0px, transparent 45%),
+        radial-gradient(at 50% 100%, rgba(16, 185, 129, 0.08) 0px, transparent 50%);
+      background-attachment: fixed;
+      color: #f8fafc;
+      overflow-x: hidden;
+    }
+
+    .glass-card {
+      background: rgba(15, 23, 42, 0.68);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+      transition: border-color 0.2s ease;
+    }
+
+    .glass-card:hover {
+      border-color: rgba(56, 189, 248, 0.22);
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* カスタムスクロールバー */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.28); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.45); }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- トースト通知エリア -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- メインコンテナ -->
+  <div class="max-w-[1520px] mx-auto px-3 sm:px-5 lg:px-7 py-4 flex flex-col gap-4">
+
+    <!-- ==================== 1. ヘッダー & コントロールバー ==================== -->
+    <header class="glass-card rounded-2xl px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <!-- ロゴ・タイトル -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 via-blue-600 to-violet-600 flex items-center justify-center shadow-lg shadow-cyan-500/20 shrink-0">
+          <i data-lucide="radio" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-lg sm:text-xl font-black tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-white via-cyan-200 to-violet-200">
+              WikiPulse BI
+            </h1>
+            <span id="connectionBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              <span id="connectionDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+              <span id="connectionText">接続中...</span>
+            </span>
+          </div>
+          <p class="text-xs text-slate-400">Wikipedia 世界同時編集 リアルタイムクロスフィルタBI</p>
+        </div>
+      </div>
+
+      <!-- 操作コントロール群 -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- 対象スコープ切替（Wikipedia記事のみ / 全Wikimedia） -->
+        <div class="inline-flex rounded-xl bg-slate-900/90 p-1 border border-white/10 text-xs">
+          <button id="scopeWikiBtn" class="px-2.5 py-1.5 rounded-lg font-bold transition bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+            Wikipedia記事
+          </button>
+          <button id="scopeAllBtn" class="px-2.5 py-1.5 rounded-lg font-semibold transition text-slate-400 hover:text-white">
+            全Wikimedia
+          </button>
+        </div>
+
+        <!-- LIVE / デモモード切替 -->
+        <div class="inline-flex rounded-xl bg-slate-900/90 p-1 border border-white/10 text-xs">
+          <button id="modeLiveBtn" class="px-2.5 py-1.5 rounded-lg font-bold transition bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            LIVE
+          </button>
+          <button id="modeDemoBtn" class="px-2.5 py-1.5 rounded-lg font-semibold transition text-slate-400 hover:text-white">
+            デモ
+          </button>
+        </div>
+
+        <!-- 一時停止 / 再開 -->
+        <button id="pauseBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-white/10 transition active:scale-95">
+          <i id="pauseIcon" data-lucide="pause" class="w-3.5 h-3.5 text-cyan-400"></i>
+          <span id="pauseLabel">一時停止</span>
+        </button>
+
+        <!-- データリセット -->
+        <button id="resetBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800/90 hover:bg-rose-950/60 hover:text-rose-300 hover:border-rose-500/30 text-slate-300 border border-white/10 transition active:scale-95" title="蓄積データをクリア">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">リセット</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ==================== 2. クイックフィルタ & 検索バー ==================== -->
+    <section class="glass-card rounded-2xl p-3.5 flex flex-col gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <!-- 言語クイックチップ -->
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span class="text-[11px] font-bold text-slate-400 mr-1 flex items-center gap-1">
+            <i data-lucide="languages" class="w-3.5 h-3.5 text-cyan-400"></i>言語:
+          </span>
+          <div id="langQuickChips" class="flex items-center gap-1 flex-wrap">
+            <!-- JSで生成 -->
+          </div>
+        </div>
+
+        <!-- 編集タイプ & キーワード検索 -->
+        <div class="flex flex-wrap items-center gap-2 flex-1 sm:flex-initial justify-end">
+          <!-- 編集タイプフィルタ -->
+          <div id="editTypeGroup" class="inline-flex rounded-xl bg-slate-900/90 p-0.5 border border-white/10 text-[11px]">
+            <button data-type="all" class="edit-type-btn px-2.5 py-1.5 rounded-lg font-bold bg-violet-500/20 text-violet-300 border border-violet-500/30 transition">すべて</button>
+            <button data-type="new" class="edit-type-btn px-2.5 py-1.5 rounded-lg font-semibold text-slate-400 hover:text-white transition">新規記事</button>
+            <button data-type="major_add" class="edit-type-btn px-2.5 py-1.5 rounded-lg font-semibold text-slate-400 hover:text-white transition">大幅加筆(+500B)</button>
+            <button data-type="major_del" class="edit-type-btn px-2.5 py-1.5 rounded-lg font-semibold text-slate-400 hover:text-white transition">大幅削除(-500B)</button>
+          </div>
+
+          <!-- キーワード検索 -->
+          <div class="relative min-w-[200px] sm:w-60">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="searchInput" type="text" placeholder="記事名・コメントで検索..." class="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900/90 border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500/60 focus:ring-1 focus:ring-cyan-500/40 transition">
+            <button id="clearSearchBtn" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- アクティブフィルタバー（フィルタ適用中のみ表示） -->
+      <div id="activeFilterBar" class="hidden pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-[11px] font-bold text-cyan-300 flex items-center gap-1">
+            <i data-lucide="filter" class="w-3.5 h-3.5"></i>
+            クロスフィルタ適用中:
+          </span>
+          <div id="activeFilterChips" class="flex items-center gap-1.5 flex-wrap">
+            <!-- JSで動的生成 -->
+          </div>
+        </div>
+        <button id="clearAllFiltersBtn" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition">
+          すべて解除
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== 3. KPIサマリー（4カード） ==================== -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <!-- KPI 1: 編集ペース -->
+      <div class="glass-card rounded-2xl p-4 flex flex-col justify-between">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-medium text-slate-400">編集ペース（直近1分間）</p>
+            <div class="flex items-baseline gap-1.5 mt-1">
+              <h2 id="kpiPace" class="text-2xl sm:text-3xl font-extrabold font-mono text-white tabular-nums">0</h2>
+              <span class="text-xs text-slate-400 font-semibold">件 / 分</span>
+            </div>
+          </div>
+          <div class="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+            <i data-lucide="zap" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div class="mt-3 flex items-center justify-between text-[11px]">
+          <span id="kpiPacePerSec" class="font-mono text-cyan-300 font-bold">0.0 件/秒</span>
+          <span id="kpiPaceBadge" class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-semibold">計測中</span>
+        </div>
+      </div>
+
+      <!-- KPI 2: 分析対象イベント数 -->
+      <div class="glass-card rounded-2xl p-4 flex flex-col justify-between">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-medium text-slate-400">分析対象イベント数</p>
+            <div class="flex items-baseline gap-1.5 mt-1">
+              <h2 id="kpiFilteredCount" class="text-2xl sm:text-3xl font-extrabold font-mono text-white tabular-nums">0</h2>
+              <span id="kpiTotalCount" class="text-xs text-slate-400 font-mono">/ 0 件</span>
+            </div>
+          </div>
+          <div class="w-9 h-9 rounded-xl bg-violet-500/15 border border-violet-500/30 flex items-center justify-center text-violet-400">
+            <i data-lucide="database" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div class="mt-3 flex items-center justify-between text-[11px]">
+          <span id="kpiFilterRatio" class="text-violet-300 font-bold font-mono">表示率 100%</span>
+          <span class="text-slate-400">最大3,000件保持</span>
+        </div>
+      </div>
+
+      <!-- KPI 3: 人間 vs Bot 比率 -->
+      <div class="glass-card rounded-2xl p-4 flex flex-col justify-between">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-medium text-slate-400">人間による編集比率</p>
+            <div class="flex items-baseline gap-1.5 mt-1">
+              <h2 id="kpiHumanRatio" class="text-2xl sm:text-3xl font-extrabold font-mono text-emerald-300 tabular-nums">0.0%</h2>
+            </div>
+          </div>
+          <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+            <i data-lucide="users" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div class="mt-3 flex items-center justify-between text-[11px] font-mono">
+          <span id="kpiHumanCount" class="text-emerald-300">👤 人間: 0</span>
+          <span id="kpiBotCount" class="text-violet-300">🤖 Bot: 0</span>
+        </div>
+      </div>
+
+      <!-- KPI 4: 純増知識量 & 新規記事 -->
+      <div class="glass-card rounded-2xl p-4 flex flex-col justify-between">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-medium text-slate-400">純増知識量 (Net Bytes)</p>
+            <h2 id="kpiNetBytes" class="text-2xl sm:text-3xl font-extrabold font-mono text-white tabular-nums mt-1">+0.0 KB</h2>
+          </div>
+          <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+            <i data-lucide="book-open" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div class="mt-3 flex items-center justify-between text-[11px]">
+          <span id="kpiNewArticles" class="font-bold text-amber-300 font-mono">✨ 新規記事: 0 件</span>
+          <span id="kpiUniqueEditors" class="text-slate-400 font-mono">編集者: 0 人</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. 分析チャートエリア ==================== -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- リアルタイム編集トレンド（時系列） -->
+      <div class="glass-card rounded-2xl p-4 sm:p-5 lg:col-span-5 flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="activity" class="w-4 h-4 text-cyan-400"></i>
+              リアルタイム編集トレンド（直近90秒）
+            </h3>
+            <p class="text-[11px] text-slate-400 mt-0.5">5秒ごとの編集件数推移（人間 vs Bot）</p>
+          </div>
+        </div>
+        <div class="relative flex-1 min-h-[220px]">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+
+      <!-- 言語別の盛り上がりランキング（クリック絞り込み） -->
+      <div class="glass-card rounded-2xl p-4 sm:p-5 lg:col-span-4 flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="bar-chart-2" class="w-4 h-4 text-emerald-400"></i>
+              言語別の盛り上がり TOP 8
+            </h3>
+            <p class="text-[11px] text-cyan-300/80 mt-0.5">💡 バーをクリックするとその言語で絞り込み</p>
+          </div>
+        </div>
+        <div class="relative flex-1 min-h-[220px]">
+          <canvas id="langChart"></canvas>
+        </div>
+      </div>
+
+      <!-- 人間 vs Bot 比率（クリック絞り込み） -->
+      <div class="glass-card rounded-2xl p-4 sm:p-5 lg:col-span-3 flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="pie-chart" class="w-4 h-4 text-violet-400"></i>
+              人間 vs Bot 比率
+            </h3>
+            <p class="text-[11px] text-cyan-300/80 mt-0.5">💡 クリックで人間／Botを絞り込み</p>
+          </div>
+        </div>
+        <div class="relative flex-1 min-h-[170px] flex items-center justify-center">
+          <canvas id="actorChart"></canvas>
+          <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+            <span class="text-[10px] text-slate-400">合計</span>
+            <span id="actorChartTotal" class="text-lg font-extrabold font-mono text-white tabular-nums">0</span>
+          </div>
+        </div>
+        <!-- クイックトグルボタン -->
+        <div class="grid grid-cols-2 gap-2 mt-3">
+          <button id="filterHumanBtn" class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition flex items-center justify-center gap-1">
+            <span>👤</span> 人間のみ
+          </button>
+          <button id="filterBotBtn" class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-violet-500/15 hover:bg-violet-500/25 text-violet-300 border border-violet-500/30 transition flex items-center justify-center gap-1">
+            <span>🤖</span> Botのみ
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. インサイト＆ディスカバリーエリア ==================== -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- 今ホットな急上昇記事ランキング（Hot Topics） -->
+      <div class="glass-card rounded-2xl p-4 sm:p-5 lg:col-span-5 flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="flame" class="w-4 h-4 text-amber-400"></i>
+              今ホットな急上昇記事（Hot Topics）
+            </h3>
+            <p class="text-[11px] text-slate-400 mt-0.5">編集集中度・複数人編集・大幅加筆から自動スコアリング</p>
+          </div>
+        </div>
+        <div id="hotTopicsList" class="flex flex-col gap-2 max-h-[380px] overflow-y-auto pr-1">
+          <div class="text-xs text-slate-500 text-center py-10">データを収集中です...</div>
+        </div>
+      </div>
+
+      <!-- ライブ編集ストリーム（フィルタ連動ログ） -->
+      <div class="glass-card rounded-2xl p-4 sm:p-5 lg:col-span-7 flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="terminal" class="w-4 h-4 text-cyan-400"></i>
+              ライブ編集ストリーム
+            </h3>
+            <p class="text-[11px] text-slate-400 mt-0.5">記事タイトルをクリックすると実際のWikipediaページを開きます</p>
+          </div>
+          <span id="streamShowingText" class="text-[11px] font-mono text-slate-400">最新 0 件表示</span>
+        </div>
+
+        <div class="overflow-x-auto max-h-[380px] overflow-y-auto pr-1">
+          <table class="w-full text-left border-collapse">
+            <thead class="sticky top-0 bg-slate-900/95 backdrop-blur-md z-10 text-[11px] text-slate-400 border-b border-white/10">
+              <tr>
+                <th class="py-2 px-2 font-semibold w-16">時刻</th>
+                <th class="py-2 px-2 font-semibold w-16">言語</th>
+                <th class="py-2 px-2 font-semibold w-10 text-center">種別</th>
+                <th class="py-2 px-2 font-semibold">記事タイトル / 編集要約</th>
+                <th class="py-2 px-2 font-semibold w-20 text-right">増減</th>
+              </tr>
+            </thead>
+            <tbody id="liveLogBody" class="divide-y divide-white/5 text-xs">
+              <!-- JSで動的生成 -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 定数・言語マスタ・状態管理
+    // =========================================================================
+    const MAX_EVENTS = 3000;
+    const BATCH_RENDER_MS = 750;
+
+    const LANG_META = {
+      en: { label: '英語', flag: '🇺🇸', color: '#06b6d4' },
+      ja: { label: '日本語', flag: '🇯🇵', color: '#f43f5e' },
+      fr: { label: 'フランス語', flag: '🇫🇷', color: '#8b5cf6' },
+      de: { label: 'ドイツ語', flag: '🇩🇪', color: '#f59e0b' },
+      es: { label: 'スペイン語', flag: '🇪🇸', color: '#10b981' },
+      zh: { label: '中国語', flag: '🇨🇳', color: '#ec4899' },
+      ru: { label: 'ロシア語', flag: '🇷🇺', color: '#3b82f6' },
+      ko: { label: '韓国語', flag: '🇰🇷', color: '#14b8a6' },
+      it: { label: 'イタリア語', flag: '🇮🇹', color: '#84cc16' },
+      pt: { label: 'ポルトガル語', flag: '🇧🇷', color: '#eab308' },
+      ar: { label: 'アラビア語', flag: '🇸🇦', color: '#22c55e' },
+      pl: { label: 'ポーランド語', flag: '🇵🇱', color: '#f97316' },
+      nl: { label: 'オランダ語', flag: '🇳🇱', color: '#6366f1' },
+      other: { label: 'その他', flag: '🌐', color: '#64748b' }
+    };
+
+    const QUICK_LANGS = ['all', 'ja', 'en', 'zh', 'ko', 'fr', 'de', 'es', 'ru'];
+
+    const EXCLUDED_WIKIS = new Set([
+      'commonswiki', 'wikidatawiki', 'metawiki', 'mediawikiwiki',
+      'specieswiki', 'loginwiki', 'officewiki', 'foundationwiki'
+    ]);
+
+    const state = {
+      events: [],             // 蓄積された全イベント（最大3,000件）
+      mode: 'live',           // 'live' | 'demo'
+      scope: 'wiki',          // 'wiki' (Wikipedia記事のみ) | 'all' (全Wikimedia)
+      paused: false,
+      eventSource: null,
+      demoInterval: null,
+      connectTimeout: null,
+      dirty: false,           // 新規データ受信フラグ（バッチ描画用）
+      filters: {
+        lang: null,           // 例: 'ja', 'en' または null
+        actor: null,          // 'human' | 'bot' | null
+        editType: 'all',      // 'all' | 'new' | 'major_add' | 'major_del'
+        keyword: ''
+      }
+    };
+
+    // Chart.js インスタンス
+    let trendChart = null;
+    let langChart = null;
+    let actorChart = null;
+    let currentTopLangCodes = []; // 横棒グラフクリック時の逆引き用
+
+    // =========================================================================
+    // 2. ユーティリティ関数
+    // =========================================================================
+    function getLangInfo(code) {
+      return LANG_META[code] || { label: code.toUpperCase(), flag: '🌐', color: '#64748b' };
+    }
+
+    function extractLangCode(wikiName) {
+      if (!wikiName) return 'other';
+      if (wikiName === 'wikidatawiki') return 'wikidata';
+      if (wikiName === 'commonswiki') return 'commons';
+      const match = wikiName.match(/^([a-z]{2,3}(?:-[a-z]+)?)wiki$/);
+      return match ? match[1] : 'other';
+    }
+
+    function formatTime(tsMs) {
+      return new Intl.DateTimeFormat('ja-JP', {
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+      }).format(new Date(tsMs));
+    }
+
+    function formatBytes(bytes) {
+      const sign = bytes > 0 ? '+' : '';
+      if (Math.abs(bytes) >= 1024 * 1024) {
+        return `${sign}${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+      }
+      if (Math.abs(bytes) >= 1024) {
+        return `${sign}${(bytes / 1024).toFixed(1)} KB`;
+      }
+      return `${sign}${bytes} B`;
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return str.replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const style = type === 'warn'
+        ? 'border-amber-500/40 bg-amber-950/90 text-amber-200'
+        : type === 'success'
+        ? 'border-emerald-500/40 bg-emerald-950/90 text-emerald-200'
+        : 'border-cyan-500/40 bg-slate-900/95 text-cyan-200';
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border shadow-xl text-xs font-bold backdrop-blur-md animate-slide-in ${style}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.3s';
+        setTimeout(() => el.remove(), 300);
+      }, 4000);
+    }
+
+    function setConnectionUI(status, text) {
+      const badge = document.getElementById('connectionBadge');
+      const dot = document.getElementById('connectionDot');
+      const label = document.getElementById('connectionText');
+      label.textContent = text;
+      if (status === 'live') {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+      } else if (status === 'demo') {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-violet-500/15 text-violet-300 border border-violet-500/30';
+        dot.className = 'w-2 h-2 rounded-full bg-violet-400 animate-pulse';
+      } else if (status === 'paused') {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-700/60 text-slate-300 border border-white/10';
+        dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+      }
+    }
+
+    // =========================================================================
+    // 3. Wikimedia EventStreams 接続 & デモモードフォールバック
+    // =========================================================================
+    function startLiveStream() {
+      stopStreams();
+      state.mode = 'live';
+      updateModeButtons();
+      setConnectionUI('connecting', 'Wikimedia接続中...');
+
+      try {
+        const es = new EventSource('https://stream.wikimedia.org/v2/stream/recentchange');
+        state.eventSource = es;
+
+        // 8秒以内にイベントが来なければデモモードへ自動フォールバック
+        let receivedAny = false;
+        state.connectTimeout = setTimeout(() => {
+          if (!receivedAny && state.mode === 'live') {
+            showToast('⚠️ Wikimediaストリームへの接続がタイムアウトしたため、デモモードに自動切替しました。', 'warn');
+            startDemoStream();
+          }
+        }, 8000);
+
+        es.onopen = () => {
+          if (!state.paused) setConnectionUI('live', 'LIVE受信中');
+        };
+
+        es.onmessage = (event) => {
+          receivedAny = true;
+          if (state.connectTimeout) {
+            clearTimeout(state.connectTimeout);
+            state.connectTimeout = null;
+          }
+          if (state.paused) return;
+
+          try {
+            const raw = JSON.parse(event.data);
+            // edit または new のみを分析対象
+            if (raw.type !== 'edit' && raw.type !== 'new') return;
+
+            const wiki = raw.wiki || '';
+            const isWikipediaArticle = wiki.endsWith('wiki') && !EXCLUDED_WIKIS.has(wiki) && raw.namespace === 0;
+            const lang = extractLangCode(wiki);
+            const oldLen = raw.length?.old ?? 0;
+            const newLen = raw.length?.new ?? 0;
+            const diff = newLen - oldLen;
+            const url = raw.meta?.uri || (raw.server_url ? `${raw.server_url}/wiki/${encodeURIComponent(raw.title)}` : '#');
+
+            pushEvent({
+              id: raw.id || `${Date.now()}-${Math.random()}`,
+              ts: Date.now(),
+              wiki,
+              lang,
+              isWikipediaArticle,
+              title: raw.title || '(無題)',
+              user: raw.user || '匿名',
+              bot: Boolean(raw.bot),
+              isNew: raw.type === 'new',
+              diff,
+              comment: raw.comment || '',
+              url
+            });
+          } catch (parseErr) {
+            // パース失敗は無視
+          }
+        };
+
+        es.onerror = () => {
+          if (!receivedAny && state.mode === 'live') {
+            showToast('⚠️ ネットワーク制限等によりEventStreamsに接続できませんでした。デモモードで起動します。', 'warn');
+            startDemoStream();
+          }
+        };
+      } catch (err) {
+        showToast('⚠️ EventSourceの初期化に失敗したため、デモモードで起動します。', 'warn');
+        startDemoStream();
+      }
+    }
+
+    // リアルなデモデータ生成（フォールバック＆オフライン検証用）
+    const DEMO_ARTICLES = {
+      ja: ['人工知能', '大谷翔平', '日本の鉄道史', '量子コンピュータ', '東京スカイツリー', '気候変動', '生成AI', '宇宙開発'],
+      en: ['Artificial intelligence', '2026 FIFA World Cup', 'Quantum computing', 'SpaceX Starship', 'Climate change', 'Large language model', 'Japan', 'WebAssembly'],
+      fr: ['Intelligence artificielle', 'Paris', 'Exploration spatiale', 'Énergie renouvelable'],
+      de: ['Künstliche Intelligenz', 'Berlin', 'Quantencomputer', 'Klimawandel'],
+      es: ['Inteligencia artificial', 'Madrid', 'Cambio climático', 'Exploración espacial'],
+      zh: ['人工智能', '量子计算', '高速铁路', '气候变化'],
+      ko: ['인공지능', '서울특별시', '양자 컴퓨터', '우주 탐사'],
+      ru: ['Искусственный интеллект', 'Космонавтика', 'Квантовый компьютер']
+    };
+    const DEMO_COMMENTS = [
+      '出典を追加', '誤字脱字の修正', '最新データに更新', 'リンク切れを修復',
+      'Bot: カテゴリ整理', '概要セクションを大幅加筆', 'テンプレートの修正', '翻訳を追加'
+    ];
+
+    function startDemoStream() {
+      stopStreams();
+      state.mode = 'demo';
+      updateModeButtons();
+      if (!state.paused) setConnectionUI('demo', 'デモモード稼働中');
+
+      const langPool = ['en', 'en', 'en', 'ja', 'ja', 'fr', 'de', 'es', 'zh', 'ko', 'ru'];
+      state.demoInterval = setInterval(() => {
+        if (state.paused) return;
+        const burst = Math.floor(Math.random() * 3) + 1;
+        for (let i = 0; i < burst; i++) {
+          const lang = langPool[Math.floor(Math.random() * langPool.length)];
+          const titles = DEMO_ARTICLES[lang] || DEMO_ARTICLES.en;
+          const title = titles[Math.floor(Math.random() * titles.length)];
+          const isBot = Math.random() < 0.32;
+          const isNew = Math.random() < 0.08;
+          const diff = isNew
+            ? Math.floor(Math.random() * 2500) + 400
+            : Math.floor((Math.random() - 0.35) * 1800);
+
+          pushEvent({
+            id: `demo-${Date.now()}-${Math.random()}`,
+            ts: Date.now(),
+            wiki: `${lang}wiki`,
+            lang,
+            isWikipediaArticle: true,
+            title,
+            user: isBot ? `WikiBot_${Math.floor(Math.random() * 12)}` : `User_${Math.floor(Math.random() * 250)}`,
+            bot: isBot,
+            isNew,
+            diff,
+            comment: DEMO_COMMENTS[Math.floor(Math.random() * DEMO_COMMENTS.length)],
+            url: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title)}`
+          });
+        }
+      }, 650);
+    }
+
+    function stopStreams() {
+      if (state.connectTimeout) {
+        clearTimeout(state.connectTimeout);
+        state.connectTimeout = null;
+      }
+      if (state.eventSource) {
+        state.eventSource.close();
+        state.eventSource = null;
+      }
+      if (state.demoInterval) {
+        clearInterval(state.demoInterval);
+        state.demoInterval = null;
+      }
+    }
+
+    function pushEvent(ev) {
+      state.events.push(ev);
+      if (state.events.length > MAX_EVENTS) {
+        state.events.shift();
+      }
+      state.dirty = true;
+    }
+
+    // =========================================================================
+    // 4. クロスフィルタリング評価ロジック
+    // =========================================================================
+    function getScopedEvents() {
+      if (state.scope === 'wiki') {
+        return state.events.filter(e => e.isWikipediaArticle);
+      }
+      return state.events;
+    }
+
+    function getFilteredEvents(scopedEvents) {
+      const { lang, actor, editType, keyword } = state.filters;
+      const kw = keyword.trim().toLowerCase();
+
+      return scopedEvents.filter(e => {
+        if (lang && e.lang !== lang) return false;
+        if (actor === 'human' && e.bot) return false;
+        if (actor === 'bot' && !e.bot) return false;
+        if (editType === 'new' && !e.isNew) return false;
+        if (editType === 'major_add' && e.diff < 500) return false;
+        if (editType === 'major_del' && e.diff > -500) return false;
+        if (kw) {
+          const hitTitle = e.title.toLowerCase().includes(kw);
+          const hitComment = e.comment.toLowerCase().includes(kw);
+          if (!hitTitle && !hitComment) return false;
+        }
+        return true;
+      });
+    }
+
+    // =========================================================================
+    // 5. Chart.js 初期化
+    // =========================================================================
+    function initCharts() {
+      Chart.defaults.color = '#94a3b8';
+      Chart.defaults.font.family = '"Inter", "Noto Sans JP", sans-serif';
+
+      // 1. リアルタイム編集トレンド（時系列エリアチャート）
+      const trendCtx = document.getElementById('trendChart').getContext('2d');
+      trendChart = new Chart(trendCtx, {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [
+            {
+              label: '人間',
+              data: [],
+              borderColor: '#10b981',
+              backgroundColor: 'rgba(16, 185, 129, 0.22)',
+              borderWidth: 2,
+              fill: true,
+              tension: 0.35,
+              pointRadius: 2
+            },
+            {
+              label: 'Bot',
+              data: [],
+              borderColor: '#8b5cf6',
+              backgroundColor: 'rgba(139, 92, 246, 0.20)',
+              borderWidth: 2,
+              fill: true,
+              tension: 0.35,
+              pointRadius: 2
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 250 },
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              position: 'top',
+              align: 'end',
+              labels: { boxWidth: 10, usePointStyle: true, pointStyle: 'circle', color: '#cbd5e1', font: { size: 11 } }
+            }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { maxTicksLimit: 6, font: { size: 10 } } },
+            y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { precision: 0, font: { size: 10 } } }
+          }
+        }
+      });
+
+      // 2. 言語別ランキング（横棒グラフ・クリック絞り込み）
+      const langCtx = document.getElementById('langChart').getContext('2d');
+      langChart = new Chart(langCtx, {
+        type: 'bar',
+        data: {
+          labels: [],
+          datasets: [{
+            label: '編集件数',
+            data: [],
+            backgroundColor: [],
+            borderRadius: 6,
+            barThickness: 18
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 250 },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => ` ${ctx.parsed.x} 件（クリックで絞り込み）`
+              }
+            }
+          },
+          scales: {
+            x: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { precision: 0, font: { size: 10 } } },
+            y: { grid: { display: false }, ticks: { color: '#e2e8f0', font: { size: 11, weight: 'bold' } } }
+          },
+          onClick: (evt, elements) => {
+            if (elements.length > 0) {
+              const idx = elements[0].index;
+              const clickedCode = currentTopLangCodes[idx];
+              if (clickedCode) {
+                state.filters.lang = (state.filters.lang === clickedCode) ? null : clickedCode;
+                renderAll();
+              }
+            }
+          }
+        }
+      });
+
+      // 3. 人間 vs Bot ドーナツチャート（クリック絞り込み）
+      const actorCtx = document.getElementById('actorChart').getContext('2d');
+      actorChart = new Chart(actorCtx, {
+        type: 'doughnut',
+        data: {
+          labels: ['人間', 'Bot'],
+          datasets: [{
+            data: [0, 0],
+            backgroundColor: ['#10b981', '#8b5cf6'],
+            borderColor: 'rgba(15, 23, 42, 0.9)',
+            borderWidth: 3,
+            hoverOffset: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '70%',
+          animation: { duration: 250 },
+          plugins: { legend: { display: false } },
+          onClick: (evt, elements) => {
+            if (elements.length > 0) {
+              const target = elements[0].index === 0 ? 'human' : 'bot';
+              state.filters.actor = (state.filters.actor === target) ? null : target;
+              renderAll();
+            }
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 6. ダッシュボード全体の一括集計＆再描画
+    // =========================================================================
+    function renderAll() {
+      const now = Date.now();
+      const scoped = getScopedEvents();
+      const filtered = getFilteredEvents(scoped);
+
+      // --- A. フィルタUI状態更新 ---
+      renderQuickLangChips();
+      renderActiveFilterBar();
+      updateActorButtons();
+
+      // --- B. KPI 計算＆更新 ---
+      const oneMinAgo = now - 60000;
+      let paceCount = 0;
+      let humanCount = 0;
+      let botCount = 0;
+      let netBytes = 0;
+      let newArticles = 0;
+      const editorsSet = new Set();
+
+      for (const e of filtered) {
+        if (e.ts >= oneMinAgo) paceCount++;
+        if (e.bot) botCount++; else humanCount++;
+        netBytes += e.diff;
+        if (e.isNew) newArticles++;
+        editorsSet.add(e.user);
+      }
+
+      document.getElementById('kpiPace').textContent = paceCount.toLocaleString('ja-JP');
+      document.getElementById('kpiPacePerSec').textContent = `${(paceCount / 60).toFixed(1)} 件/秒`;
+      const paceBadge = document.getElementById('kpiPaceBadge');
+      if (paceCount >= 120) {
+        paceBadge.textContent = '🔥 超高速';
+        paceBadge.className = 'px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-bold';
+      } else if (paceCount >= 40) {
+        paceBadge.textContent = '⚡ 活発';
+        paceBadge.className = 'px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold';
+      } else {
+        paceBadge.textContent = '安定受信';
+        paceBadge.className = 'px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-semibold';
+      }
+
+      document.getElementById('kpiFilteredCount').textContent = filtered.length.toLocaleString('ja-JP');
+      document.getElementById('kpiTotalCount').textContent = `/ ${scoped.length.toLocaleString('ja-JP')} 件`;
+      const ratio = scoped.length > 0 ? Math.round((filtered.length / scoped.length) * 100) : 100;
+      document.getElementById('kpiFilterRatio').textContent = `表示率 ${ratio}%`;
+
+      const totalFiltered = filtered.length;
+      const humanPct = totalFiltered > 0 ? ((humanCount / totalFiltered) * 100).toFixed(1) : '0.0';
+      document.getElementById('kpiHumanRatio').textContent = `${humanPct}%`;
+      document.getElementById('kpiHumanCount').textContent = `👤 人間: ${humanCount.toLocaleString('ja-JP')}`;
+      document.getElementById('kpiBotCount').textContent = `🤖 Bot: ${botCount.toLocaleString('ja-JP')}`;
+
+      const netEl = document.getElementById('kpiNetBytes');
+      netEl.textContent = formatBytes(netBytes);
+      netEl.className = `text-2xl sm:text-3xl font-extrabold font-mono tabular-nums mt-1 ${
+        netBytes >= 0 ? 'text-emerald-300' : 'text-rose-400'
+      }`;
+      document.getElementById('kpiNewArticles').textContent = `✨ 新規記事: ${newArticles} 件`;
+      document.getElementById('kpiUniqueEditors').textContent = `編集者: ${editorsSet.size.toLocaleString('ja-JP')} 人`;
+
+      // --- C. 時系列トレンドチャート（直近90秒を5秒バケット×18個） ---
+      const bucketCount = 18;
+      const bucketMs = 5000;
+      const labels = [];
+      const humanBuckets = new Array(bucketCount).fill(0);
+      const botBuckets = new Array(bucketCount).fill(0);
+      const startWindow = now - bucketCount * bucketMs;
+
+      for (let i = 0; i < bucketCount; i++) {
+        const t = startWindow + (i + 1) * bucketMs;
+        labels.push(formatTime(t));
+      }
+      for (const e of filtered) {
+        if (e.ts >= startWindow && e.ts <= now) {
+          const idx = Math.min(bucketCount - 1, Math.floor((e.ts - startWindow) / bucketMs));
+          if (e.bot) botBuckets[idx]++; else humanBuckets[idx]++;
+        }
+      }
+
+      trendChart.data.labels = labels;
+      trendChart.data.datasets[0].data = humanBuckets;
+      trendChart.data.datasets[1].data = botBuckets;
+      trendChart.update();
+
+      // --- D. 言語別ランキング（言語フィルタ以外の条件を適用して比較しやすくする） ---
+      const langCounts = {};
+      for (const e of filtered) {
+        langCounts[e.lang] = (langCounts[e.lang] || 0) + 1;
+      }
+      const topLangs = Object.entries(langCounts)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 8);
+
+      currentTopLangCodes = topLangs.map(([code]) => code);
+      langChart.data.labels = topLangs.map(([code]) => {
+        const info = getLangInfo(code);
+        return `${info.flag} ${info.label} (${code})`;
+      });
+      langChart.data.datasets[0].data = topLangs.map(([, cnt]) => cnt);
+      langChart.data.datasets[0].backgroundColor = topLangs.map(([code]) => {
+        const baseColor = getLangInfo(code).color;
+        if (!state.filters.lang || state.filters.lang === code) return baseColor;
+        return baseColor + '44';
+      });
+      langChart.update();
+
+      // --- E. 人間 vs Bot ドーナツ ---
+      actorChart.data.datasets[0].data = [humanCount, botCount];
+      actorChart.data.datasets[0].backgroundColor = [
+        state.filters.actor === 'bot' ? '#10b98133' : '#10b981',
+        state.filters.actor === 'human' ? '#8b5cf633' : '#8b5cf6'
+      ];
+      actorChart.update();
+      document.getElementById('actorChartTotal').textContent = totalFiltered.toLocaleString('ja-JP');
+
+      // --- F. 今ホットな急上昇記事ランキング ---
+      renderHotTopics(filtered);
+
+      // --- G. ライブ編集ストリーム ---
+      renderLiveLog(filtered);
+    }
+
+    // =========================================================================
+    // 7. 急上昇記事（Hot Topics）& ライブログ描画
+    // =========================================================================
+    function renderHotTopics(filtered) {
+      const container = document.getElementById('hotTopicsList');
+      if (filtered.length === 0) {
+        container.innerHTML = '<div class="text-xs text-slate-500 text-center py-10">該当する編集データがありません</div>';
+        return;
+      }
+
+      const map = new Map();
+      for (const e of filtered) {
+        const key = `${e.wiki}::${e.title}`;
+        let item = map.get(key);
+        if (!item) {
+          item = {
+            title: e.title,
+            lang: e.lang,
+            url: e.url,
+            edits: 0,
+            users: new Set(),
+            netDiff: 0,
+            absDiff: 0,
+            lastTs: e.ts
+          };
+          map.set(key, item);
+        }
+        item.edits++;
+        item.users.add(e.user);
+        item.netDiff += e.diff;
+        item.absDiff += Math.abs(e.diff);
+        if (e.ts > item.lastTs) item.lastTs = e.ts;
+      }
+
+      // スコアリング：複数人編集・編集回数・大幅バイト変動を重視
+      const ranked = Array.from(map.values())
+        .map(item => ({
+          ...item,
+          uniqueUsers: item.users.size,
+          score: item.edits * 10 + item.users.size * 18 + Math.min(item.absDiff / 400, 15)
+        }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 10);
+
+      container.innerHTML = ranked.map((item, idx) => {
+        const info = getLangInfo(item.lang);
+        const isHot = item.uniqueUsers >= 2 || item.edits >= 3;
+        const diffColor = item.netDiff >= 0 ? 'text-emerald-400' : 'text-rose-400';
+
+        return `
+          <div class="p-3 rounded-xl bg-slate-900/65 border border-white/5 hover:border-cyan-500/30 transition flex items-start justify-between gap-2.5">
+            <div class="flex items-start gap-2.5 min-w-0">
+              <span class="w-5 h-5 rounded-md text-[11px] font-mono font-bold flex items-center justify-center shrink-0 mt-0.5 ${
+                idx < 3 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-slate-800 text-slate-400'
+              }">${idx + 1}</span>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-200 border border-white/10">
+                    ${info.flag} ${item.lang}
+                  </span>
+                  ${isHot ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">🔥 注目・白熱中</span>' : ''}
+                </div>
+                <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" class="block text-xs font-bold text-white hover:text-cyan-300 truncate mt-1 transition">
+                  ${escapeHtml(item.title)}
+                </a>
+                <div class="flex items-center gap-3 mt-1 text-[10px] text-slate-400 font-mono">
+                  <span>編集: <strong class="text-slate-200">${item.edits}回</strong></span>
+                  <span>編集者: <strong class="text-slate-200">${item.uniqueUsers}人</strong></span>
+                </div>
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-xs font-mono font-bold tabular-nums ${diffColor}">${formatBytes(item.netDiff)}</div>
+              <div class="text-[10px] text-slate-500 font-mono mt-0.5">${formatTime(item.lastTs)}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderLiveLog(filtered) {
+      const tbody = document.getElementById('liveLogBody');
+      const recent = filtered.slice(-30).reverse();
+      document.getElementById('streamShowingText').textContent = `最新 ${recent.length} 件表示`;
+
+      if (recent.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="py-10 text-center text-slate-500">条件に一致する編集イベントがありません</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = recent.map(e => {
+        const info = getLangInfo(e.lang);
+        const diffClass = e.diff > 0 ? 'text-emerald-400' : e.diff < 0 ? 'text-rose-400' : 'text-slate-400';
+        const diffSign = e.diff > 0 ? '+' : '';
+        return `
+          <tr class="hover:bg-white/[0.03] transition">
+            <td class="py-2 px-2 font-mono text-[11px] text-slate-400 tabular-nums whitespace-nowrap">${formatTime(e.ts)}</td>
+            <td class="py-2 px-2 whitespace-nowrap">
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-200 border border-white/10">
+                ${info.flag} ${e.lang}
+              </span>
+            </td>
+            <td class="py-2 px-2 text-center text-sm" title="${e.bot ? 'Bot' : '人間'}: ${escapeHtml(e.user)}">
+              ${e.bot ? '🤖' : '👤'}
+            </td>
+            <td class="py-2 px-2 max-w-[260px] sm:max-w-[360px]">
+              <div class="flex items-center gap-1.5">
+                ${e.isNew ? '<span class="px-1 py-0.2 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">NEW</span>' : ''}
+                <a href="${escapeHtml(e.url)}" target="_blank" rel="noopener noreferrer" class="font-bold text-slate-100 hover:text-cyan-300 truncate transition">
+                  ${escapeHtml(e.title)}
+                </a>
+              </div>
+              <div class="text-[10px] text-slate-400 truncate mt-0.5">
+                ${escapeHtml(e.comment || `編集者: ${e.user}`)}
+              </div>
+            </td>
+            <td class="py-2 px-2 text-right font-mono font-bold tabular-nums whitespace-nowrap ${diffClass}">
+              ${diffSign}${e.diff}B
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 8. フィルタUI描画ヘルパー
+    // =========================================================================
+    function renderQuickLangChips() {
+      const container = document.getElementById('langQuickChips');
+      container.innerHTML = QUICK_LANGS.map(code => {
+        const isAll = code === 'all';
+        const active = isAll ? !state.filters.lang : state.filters.lang === code;
+        const info = isAll ? { flag: '🌍', label: 'すべて' } : getLangInfo(code);
+        return `
+          <button data-lang="${code}" class="lang-chip px-2.5 py-1 rounded-lg text-[11px] font-bold transition border ${
+            active
+              ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50'
+              : 'bg-slate-900/70 text-slate-400 border-white/10 hover:text-white hover:bg-slate-800'
+          }">
+            ${info.flag} ${isAll ? 'すべて' : info.label}
+          </button>
+        `;
+      }).join('');
+
+      container.querySelectorAll('.lang-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const code = btn.dataset.lang;
+          state.filters.lang = (code === 'all' || state.filters.lang === code) ? null : code;
+          renderAll();
+        });
+      });
+    }
+
+    function renderActiveFilterBar() {
+      const bar = document.getElementById('activeFilterBar');
+      const chips = document.getElementById('activeFilterChips');
+      const activeList = [];
+
+      if (state.filters.lang) {
+        const info = getLangInfo(state.filters.lang);
+        activeList.push({ key: 'lang', label: `言語: ${info.flag} ${info.label}` });
+      }
+      if (state.filters.actor) {
+        activeList.push({ key: 'actor', label: `編集者: ${state.filters.actor === 'human' ? '👤 人間のみ' : '🤖 Botのみ'}` });
+      }
+      if (state.filters.editType !== 'all') {
+        const map = { new: '新規記事', major_add: '大幅加筆(+500B)', major_del: '大幅削除(-500B)' };
+        activeList.push({ key: 'editType', label: `種別: ${map[state.filters.editType]}` });
+      }
+      if (state.filters.keyword.trim()) {
+        activeList.push({ key: 'keyword', label: `検索: "${state.filters.keyword.trim()}"` });
+      }
+
+      if (activeList.length === 0) {
+        bar.classList.add('hidden');
+        return;
+      }
+
+      bar.classList.remove('hidden');
+      chips.innerHTML = activeList.map(item => `
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-cyan-500/15 text-cyan-200 border border-cyan-500/30">
+          ${escapeHtml(item.label)}
+          <button data-remove="${item.key}" class="hover:text-white ml-0.5">×</button>
+        </span>
+      `).join('');
+
+      chips.querySelectorAll('button[data-remove]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const k = btn.dataset.remove;
+          if (k === 'lang') state.filters.lang = null;
+          if (k === 'actor') state.filters.actor = null;
+          if (k === 'editType') {
+            state.filters.editType = 'all';
+            updateEditTypeButtons();
+          }
+          if (k === 'keyword') {
+            state.filters.keyword = '';
+            document.getElementById('searchInput').value = '';
+            document.getElementById('clearSearchBtn').classList.add('hidden');
+          }
+          renderAll();
+        });
+      });
+    }
+
+    function updateModeButtons() {
+      const liveBtn = document.getElementById('modeLiveBtn');
+      const demoBtn = document.getElementById('modeDemoBtn');
+      if (state.mode === 'live') {
+        liveBtn.className = 'px-2.5 py-1.5 rounded-lg font-bold transition bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1';
+        demoBtn.className = 'px-2.5 py-1.5 rounded-lg font-semibold transition text-slate-400 hover:text-white';
+      } else {
+        liveBtn.className = 'px-2.5 py-1.5 rounded-lg font-semibold transition text-slate-400 hover:text-white flex items-center gap-1';
+        demoBtn.className = 'px-2.5 py-1.5 rounded-lg font-bold transition bg-violet-500/20 text-violet-300 border border-violet-500/30';
+      }
+    }
+
+    function updateEditTypeButtons() {
+      document.querySelectorAll('.edit-type-btn').forEach(btn => {
+        const active = btn.dataset.type === state.filters.editType;
+        btn.className = active
+          ? 'edit-type-btn px-2.5 py-1.5 rounded-lg font-bold bg-violet-500/20 text-violet-300 border border-violet-500/30 transition'
+          : 'edit-type-btn px-2.5 py-1.5 rounded-lg font-semibold text-slate-400 hover:text-white transition';
+      });
+    }
+
+    function updateActorButtons() {
+      const hBtn = document.getElementById('filterHumanBtn');
+      const bBtn = document.getElementById('filterBotBtn');
+      hBtn.className = state.filters.actor === 'human'
+        ? 'px-2.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 border border-emerald-400 transition flex items-center justify-center gap-1 shadow-lg shadow-emerald-500/20'
+        : 'px-2.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition flex items-center justify-center gap-1';
+      bBtn.className = state.filters.actor === 'bot'
+        ? 'px-2.5 py-1.5 rounded-xl text-xs font-bold bg-violet-500 text-white border border-violet-400 transition flex items-center justify-center gap-1 shadow-lg shadow-violet-500/20'
+        : 'px-2.5 py-1.5 rounded-xl text-xs font-bold bg-violet-500/15 hover:bg-violet-500/25 text-violet-300 border border-violet-500/30 transition flex items-center justify-center gap-1';
+    }
+
+    // =========================================================================
+    // 9. 初期化 & イベントリスナー
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      initCharts();
+      renderAll();
+
+      // バッチ描画ループ（750ms間隔で滑らかに更新）
+      setInterval(() => {
+        if (state.dirty && !state.paused) {
+          state.dirty = false;
+          renderAll();
+        }
+      }, BATCH_RENDER_MS);
+
+      // デフォルトはLIVE接続で開始
+      startLiveStream();
+
+      // スコープ切替
+      document.getElementById('scopeWikiBtn').addEventListener('click', () => {
+        state.scope = 'wiki';
+        document.getElementById('scopeWikiBtn').className = 'px-2.5 py-1.5 rounded-lg font-bold transition bg-cyan-500/20 text-cyan-300 border border-cyan-500/30';
+        document.getElementById('scopeAllBtn').className = 'px-2.5 py-1.5 rounded-lg font-semibold transition text-slate-400 hover:text-white';
+        renderAll();
+      });
+      document.getElementById('scopeAllBtn').addEventListener('click', () => {
+        state.scope = 'all';
+        document.getElementById('scopeAllBtn').className = 'px-2.5 py-1.5 rounded-lg font-bold transition bg-cyan-500/20 text-cyan-300 border border-cyan-500/30';
+        document.getElementById('scopeWikiBtn').className = 'px-2.5 py-1.5 rounded-lg font-semibold transition text-slate-400 hover:text-white';
+        renderAll();
+      });
+
+      // LIVE / デモ切替
+      document.getElementById('modeLiveBtn').addEventListener('click', () => {
+        if (state.mode !== 'live') startLiveStream();
+      });
+      document.getElementById('modeDemoBtn').addEventListener('click', () => {
+        if (state.mode !== 'demo') startDemoStream();
+      });
+
+      // 一時停止 / 再開
+      document.getElementById('pauseBtn').addEventListener('click', () => {
+        state.paused = !state.paused;
+        document.getElementById('pauseLabel').textContent = state.paused ? '再開' : '一時停止';
+        if (state.paused) {
+          setConnectionUI('paused', '一時停止中');
+        } else {
+          setConnectionUI(state.mode, state.mode === 'live' ? 'LIVE受信中' : 'デモモード稼働中');
+          renderAll();
+        }
+      });
+
+      // データリセット
+      document.getElementById('resetBtn').addEventListener('click', () => {
+        state.events = [];
+        renderAll();
+        showToast('蓄積データをリセットしました', 'info');
+      });
+
+      // 編集タイプフィルタ
+      document.querySelectorAll('.edit-type-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.filters.editType = btn.dataset.type;
+          updateEditTypeButtons();
+          renderAll();
+        });
+      });
+
+      // 人間 / Bot クイックボタン
+      document.getElementById('filterHumanBtn').addEventListener('click', () => {
+        state.filters.actor = state.filters.actor === 'human' ? null : 'human';
+        renderAll();
+      });
+      document.getElementById('filterBotBtn').addEventListener('click', () => {
+        state.filters.actor = state.filters.actor === 'bot' ? null : 'bot';
+        renderAll();
+      });
+
+      // キーワード検索
+      const searchInput = document.getElementById('searchInput');
+      const clearSearchBtn = document.getElementById('clearSearchBtn');
+      searchInput.addEventListener('input', (e) => {
+        state.filters.keyword = e.target.value;
+        clearSearchBtn.classList.toggle('hidden', !e.target.value);
+        renderAll();
+      });
+      clearSearchBtn.addEventListener('click', () => {
+        searchInput.value = '';
+        state.filters.keyword = '';
+        clearSearchBtn.classList.add('hidden');
+        renderAll();
+      });
+
+      // 全フィルタ解除
+      document.getElementById('clearAllFiltersBtn').addEventListener('click', () => {
+        state.filters = { lang: null, actor: null, editType: 'all', keyword: '' };
+        searchInput.value = '';
+        clearSearchBtn.classList.add('hidden');
+        updateEditTypeButtons();
+        renderAll();
+      });
+    });
+  </script>
+</body>
+</html>
