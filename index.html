@@ -114,6 +114,9 @@
           <button id="scopeAllBtn" class="px-2.5 py-1.5 rounded-lg font-semibold transition text-slate-400 hover:text-white">
             全Wikimedia
           </button>
+          <button data-help="scopeHelpModal" class="help-btn px-1.5 text-slate-400 hover:text-cyan-300 transition" title="「Wikipedia記事」と「全Wikimedia」の違い" aria-label="対象範囲のヘルプ">
+            <i data-lucide="circle-help" class="w-3.5 h-3.5"></i>
+          </button>
         </div>
 
         <!-- LIVE / デモモード切替 -->
@@ -124,6 +127,9 @@
           </button>
           <button id="modeDemoBtn" class="px-2.5 py-1.5 rounded-lg font-semibold transition text-slate-400 hover:text-white">
             デモ
+          </button>
+          <button data-help="modeHelpModal" class="help-btn px-1.5 text-slate-400 hover:text-cyan-300 transition" title="LIVEとデモの違い" aria-label="LIVEとデモのヘルプ">
+            <i data-lucide="circle-help" class="w-3.5 h-3.5"></i>
           </button>
         </div>
 
@@ -315,7 +321,7 @@
             </h3>
             <p class="text-[11px] text-cyan-300/80 mt-0.5">💡 クリックで人間／Botを絞り込み</p>
           </div>
-          <button id="actorHelpBtn" class="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white border border-white/10 transition" title="人間のみ・Botのみとは？">
+          <button data-help="actorHelpModal" class="help-btn shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white border border-white/10 transition" title="人間のみ・Botのみとは？">
             <i data-lucide="circle-help" class="w-3.5 h-3.5 text-cyan-400"></i>
             ヘルプ
           </button>
@@ -351,6 +357,10 @@
             </h3>
             <p class="text-[11px] text-slate-400 mt-0.5">編集集中度・複数人編集・大幅加筆から自動スコアリング</p>
           </div>
+          <button data-help="hotHelpModal" class="help-btn shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white border border-white/10 transition" title="順位の付け方">
+            <i data-lucide="circle-help" class="w-3.5 h-3.5 text-cyan-400"></i>
+            ヘルプ
+          </button>
         </div>
         <div id="hotTopicsList" class="flex flex-col gap-2 max-h-[380px] overflow-y-auto pr-1">
           <div class="text-xs text-slate-500 text-center py-10">データを収集中です...</div>
@@ -392,14 +402,14 @@
   </div>
 
   <!-- ==================== ヘルプ：人間のみ / Botのみ ==================== -->
-  <div id="actorHelpModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="actorHelpTitle">
+  <div id="actorHelpModal" class="help-modal hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="actorHelpTitle">
     <div class="glass-card rounded-2xl w-full max-w-lg max-h-[85vh] overflow-y-auto p-5 text-sm text-slate-200 leading-relaxed" style="background: rgba(15, 23, 42, 0.96);">
       <div class="flex items-start justify-between gap-3 mb-3">
         <h3 id="actorHelpTitle" class="text-base font-bold text-white flex items-center gap-2">
           <i data-lucide="circle-help" class="w-4 h-4 text-cyan-400"></i>
           「人間のみ」「Botのみ」とは？
         </h3>
-        <button id="actorHelpClose" class="text-slate-400 hover:text-white" aria-label="閉じる">
+        <button class="help-close text-slate-400 hover:text-white" aria-label="閉じる">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
@@ -421,6 +431,95 @@
       <p class="mt-4">Wikipediaの公開データ自体に「これはBotの編集か？（true / false）」という目印がついているため、画面側で自動的に振り分けています。</p>
 
       <p class="mt-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/25">「すべて」のままだとBotの大量メンテナンス作業に人間の動きが埋もれがちなので、<strong class="text-amber-200">「人間のみ」に切り替えて「急上昇記事」を眺める</strong>のが一番面白い使い方です。</p>
+    </div>
+  </div>
+
+  <!-- ==================== ヘルプ：LIVE / デモ ==================== -->
+  <div id="modeHelpModal" class="help-modal hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="modeHelpTitle">
+    <div class="glass-card rounded-2xl w-full max-w-lg max-h-[85vh] overflow-y-auto p-5 text-sm text-slate-200 leading-relaxed" style="background: rgba(15, 23, 42, 0.96);">
+      <div class="flex items-start justify-between gap-3 mb-3">
+        <h3 id="modeHelpTitle" class="text-base font-bold text-white flex items-center gap-2">
+          <i data-lucide="circle-help" class="w-4 h-4 text-cyan-400"></i>
+          「LIVE」と「デモ」の違い
+        </h3>
+        <button class="help-close text-slate-400 hover:text-white" aria-label="閉じる"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+
+      <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25">
+        <p class="font-bold text-emerald-300">LIVE（本物のデータ）</p>
+        <p class="mt-1">Wikimediaが公開している編集の配信（EventStreams）に接続し、世界中で今行われている編集をそのまま受け取って集計します。</p>
+      </div>
+
+      <div class="mt-3 p-3 rounded-xl bg-violet-500/10 border border-violet-500/25">
+        <p class="font-bold text-violet-300">デモ（作り物のデータ）</p>
+        <p class="mt-1">画面が自分で作ったランダムな編集を流します。記事名は決まった数十件の中から選んでおり、編集者・増減バイト数・コメントもでたらめです。画面の動きを試すためのものなので、数字に意味はありません。</p>
+      </div>
+
+      <p class="mt-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/25"><strong class="text-amber-200">自動でデモに切り替わることがあります。</strong>開いてから8秒以内に配信がつながらないと（会社のネットワークの制限など）、自動でデモに切り替わり、右下に通知が出ます。画面左上のバッジが<strong class="text-emerald-300">緑の「LIVE受信中」</strong>なら本物、<strong class="text-violet-300">紫の「デモモード稼働中」</strong>なら作り物です。</p>
+
+      <p class="mt-3">LIVEとデモを切り替えても、それまでに集めたデータは消えずに混ざります。本物だけを見たいときは、LIVEに切り替えたあと「リセット」を押してください。</p>
+    </div>
+  </div>
+
+  <!-- ==================== ヘルプ：Wikipedia記事 / 全Wikimedia ==================== -->
+  <div id="scopeHelpModal" class="help-modal hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="scopeHelpTitle">
+    <div class="glass-card rounded-2xl w-full max-w-lg max-h-[85vh] overflow-y-auto p-5 text-sm text-slate-200 leading-relaxed" style="background: rgba(15, 23, 42, 0.96);">
+      <div class="flex items-start justify-between gap-3 mb-3">
+        <h3 id="scopeHelpTitle" class="text-base font-bold text-white flex items-center gap-2">
+          <i data-lucide="circle-help" class="w-4 h-4 text-cyan-400"></i>
+          「Wikipedia記事」と「全Wikimedia」の違い
+        </h3>
+        <button class="help-close text-slate-400 hover:text-white" aria-label="閉じる"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+
+      <p>Wikipediaを運営するWikimedia財団は、Wikipedia以外にもいくつものサイトを運営しています。どこまでの編集を集計に入れるかを切り替えます。</p>
+
+      <div class="mt-4 p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/25">
+        <p class="font-bold text-cyan-300">Wikipedia記事（最初はこちら）</p>
+        <p class="mt-1">各言語のWikipediaの<strong class="text-white">記事本文</strong>の編集だけを集計します。読者が実際に読むページの動きが分かります。</p>
+      </div>
+
+      <div class="mt-3 p-3 rounded-xl bg-slate-500/10 border border-white/15">
+        <p class="font-bold text-slate-200">全Wikimedia</p>
+        <p class="mt-1">受け取った編集をすべて集計します。Wikipedia記事に加えて、次のような編集も入ります。</p>
+        <ul class="mt-1 list-disc pl-5 text-slate-300">
+          <li>ウィキデータ（Wikidata）、ウィキメディア・コモンズ（画像・動画）、ウィクショナリー（辞書）などの別サイト</li>
+          <li>Wikipediaの記事以外のページ（ノート、利用者ページ、テンプレート、カテゴリなど）</li>
+        </ul>
+        <p class="mt-2">件数は大きく増えますが、Botによる機械的な編集の割合も高くなるため、話題の動きは見えにくくなります。</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== ヘルプ：急上昇記事の順位 ==================== -->
+  <div id="hotHelpModal" class="help-modal hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="hotHelpTitle">
+    <div class="glass-card rounded-2xl w-full max-w-lg max-h-[85vh] overflow-y-auto p-5 text-sm text-slate-200 leading-relaxed" style="background: rgba(15, 23, 42, 0.96);">
+      <div class="flex items-start justify-between gap-3 mb-3">
+        <h3 id="hotHelpTitle" class="text-base font-bold text-white flex items-center gap-2">
+          <i data-lucide="circle-help" class="w-4 h-4 text-cyan-400"></i>
+          急上昇記事の順位の付け方
+        </h3>
+        <button class="help-close text-slate-400 hover:text-white" aria-label="閉じる"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+
+      <p>記事ごとに次の点数を足し、点数の高い順に10件を並べています。</p>
+
+      <table class="mt-3 w-full text-left text-xs border-collapse">
+        <thead class="text-slate-400 border-b border-white/10">
+          <tr><th class="py-1.5 pr-2 font-semibold">数えるもの</th><th class="py-1.5 font-semibold">点数</th></tr>
+        </thead>
+        <tbody class="divide-y divide-white/5">
+          <tr><td class="py-1.5 pr-2">編集した人の数</td><td class="py-1.5 font-mono">1人ごとに 18点</td></tr>
+          <tr><td class="py-1.5 pr-2">編集された回数</td><td class="py-1.5 font-mono">1回ごとに 10点</td></tr>
+          <tr><td class="py-1.5 pr-2">増えた・減ったバイト数の合計</td><td class="py-1.5 font-mono">400Bごとに 1点（最大15点）</td></tr>
+        </tbody>
+      </table>
+
+      <p class="mt-3"><strong class="text-white">いちばん効くのは「何人が編集したか」です。</strong>1人が何度も直した記事より、何人もが同時に手を入れている記事が上に来ます。文章の量の点数は最大15点なので、1人分（18点）より小さくなります。</p>
+
+      <p class="mt-3">編集した人が2人以上、または編集が3回以上の記事には「🔥 注目・白熱中」が付きます。</p>
+
+      <p class="mt-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/25"><strong class="text-amber-200">数える期間は「画面を開いてから今まで」です</strong>（最大で直近3,000件）。「直近5分」のような時間の区切りはありません。今まさに伸びている記事を見たいときは「リセット」を押してから眺めてください。言語・人間/Botなどの絞り込みにも連動します。</p>
     </div>
   </div>
 
@@ -1311,13 +1410,19 @@
         renderAll();
       });
 
-      // ヘルプ（人間のみ / Botのみ）の開閉
-      const actorHelpModal = document.getElementById('actorHelpModal');
-      const closeActorHelp = () => actorHelpModal.classList.add('hidden');
-      document.getElementById('actorHelpBtn').addEventListener('click', () => actorHelpModal.classList.remove('hidden'));
-      document.getElementById('actorHelpClose').addEventListener('click', closeActorHelp);
-      actorHelpModal.addEventListener('click', (e) => { if (e.target === actorHelpModal) closeActorHelp(); });
-      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeActorHelp(); });
+      // ヘルプの開閉（data-help に開くモーダルのIDを書く）
+      const closeAllHelp = () => document.querySelectorAll('.help-modal').forEach(m => m.classList.add('hidden'));
+      document.querySelectorAll('.help-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          closeAllHelp();
+          document.getElementById(btn.dataset.help).classList.remove('hidden');
+        });
+      });
+      document.querySelectorAll('.help-modal').forEach(modal => {
+        modal.addEventListener('click', (e) => { if (e.target === modal) closeAllHelp(); });
+        modal.querySelectorAll('.help-close').forEach(b => b.addEventListener('click', closeAllHelp));
+      });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAllHelp(); });
 
       // キーワード検索
       const searchInput = document.getElementById('searchInput');
