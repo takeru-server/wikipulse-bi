@@ -315,6 +315,10 @@
             </h3>
             <p class="text-[11px] text-cyan-300/80 mt-0.5">💡 クリックで人間／Botを絞り込み</p>
           </div>
+          <button id="actorHelpBtn" class="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white border border-white/10 transition" title="人間のみ・Botのみとは？">
+            <i data-lucide="circle-help" class="w-3.5 h-3.5 text-cyan-400"></i>
+            ヘルプ
+          </button>
         </div>
         <div class="relative flex-1 min-h-[170px] flex items-center justify-center">
           <canvas id="actorChart"></canvas>
@@ -385,6 +389,39 @@
       </div>
     </section>
 
+  </div>
+
+  <!-- ==================== ヘルプ：人間のみ / Botのみ ==================== -->
+  <div id="actorHelpModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="actorHelpTitle">
+    <div class="glass-card rounded-2xl w-full max-w-lg max-h-[85vh] overflow-y-auto p-5 text-sm text-slate-200 leading-relaxed" style="background: rgba(15, 23, 42, 0.96);">
+      <div class="flex items-start justify-between gap-3 mb-3">
+        <h3 id="actorHelpTitle" class="text-base font-bold text-white flex items-center gap-2">
+          <i data-lucide="circle-help" class="w-4 h-4 text-cyan-400"></i>
+          「人間のみ」「Botのみ」とは？
+        </h3>
+        <button id="actorHelpClose" class="text-slate-400 hover:text-white" aria-label="閉じる">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <p>Wikipediaの編集履歴には、<strong class="text-white">「実際の人間が手で書いた編集」</strong>と<strong class="text-white">「自動プログラム（ボット）が機械的に行った編集」</strong>の2種類が混ざっています。それを切り替えて見るためのフィルタです。</p>
+
+      <div class="mt-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25">
+        <p class="font-bold text-emerald-300">👤 人間のみ（Human）</p>
+        <p class="mt-1">世界中の一般ユーザーやボランティアが、手動で記事を書き足したり直したりした編集だけを表示します。</p>
+        <p class="mt-2"><strong class="text-white">見どころ：</strong>速報ニュース、スポーツの試合結果、話題の人物など、「今まさに世間の人間が注目しているリアルな話題」を調べたいときは「人間のみ」にするとハッキリ見えます。</p>
+      </div>
+
+      <div class="mt-3 p-3 rounded-xl bg-violet-500/10 border border-violet-500/25">
+        <p class="font-bold text-violet-300">🤖 Botのみ（Bot）</p>
+        <p class="mt-1">Wikipediaのコミュニティに承認された自動プログラム（ボット）が行った編集だけを表示します。</p>
+        <p class="mt-2"><strong class="text-white">何をしているの？：</strong>外部リンク切れの自動修復、定型的な誤字の一括修正、荒らし行為の自動差し戻し、統計データの一斉更新など、人間では追いつかない膨大なメンテナンス作業を24時間自動でこなしています。</p>
+      </div>
+
+      <p class="mt-4">Wikipediaの公開データ自体に「これはBotの編集か？（true / false）」という目印がついているため、画面側で自動的に振り分けています。</p>
+
+      <p class="mt-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/25">「すべて」のままだとBotの大量メンテナンス作業に人間の動きが埋もれがちなので、<strong class="text-amber-200">「人間のみ」に切り替えて「急上昇記事」を眺める</strong>のが一番面白い使い方です。</p>
+    </div>
   </div>
 
   <script>
@@ -1273,6 +1310,14 @@
         state.filters.actor = state.filters.actor === 'bot' ? null : 'bot';
         renderAll();
       });
+
+      // ヘルプ（人間のみ / Botのみ）の開閉
+      const actorHelpModal = document.getElementById('actorHelpModal');
+      const closeActorHelp = () => actorHelpModal.classList.add('hidden');
+      document.getElementById('actorHelpBtn').addEventListener('click', () => actorHelpModal.classList.remove('hidden'));
+      document.getElementById('actorHelpClose').addEventListener('click', closeActorHelp);
+      actorHelpModal.addEventListener('click', (e) => { if (e.target === actorHelpModal) closeActorHelp(); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeActorHelp(); });
 
       // キーワード検索
       const searchInput = document.getElementById('searchInput');
